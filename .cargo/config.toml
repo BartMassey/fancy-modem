@@ -1,0 +1,3 @@
+# https://github.com/victe/rust-latex-doc-minimal-example
+[build]
+rustdocflags = [ "--html-in-header", "./src/docs-header.html" ]

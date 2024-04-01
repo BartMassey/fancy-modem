@@ -1,0 +1,17 @@
+[package]
+name = "fancy-modem"
+version = "0.1.0"
+edition = "2021"
+
+#[dependencies]
+#hound = "3.5.1"
+#reed-solomon = "0.2.1"
+
+#[dependencies.microfft]
+#version = "0.5.1"
+#default-features = false
+#features = ["std", "size-16384"]
+
+# https://github.com/victe/rust-latex-doc-minimal-example
+[package.metadata.docs.rs]
+rustdoc-args = [ "--html-in-header", "./src/docs-header.html" ]
