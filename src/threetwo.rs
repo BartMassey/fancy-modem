@@ -66,5 +66,102 @@ have the interesting property that half the outputs push
 $y\[t+2\]$ away from the extrema, making it more likely that
 the next bits will be encoded more efficiently. They also
 guarantee at least one transition per two output values.
+
+When encoding a frame, there may be 1 or 2 "leftover" bits
+in the frame depending on the penultimate value of $Q$. In
+this case, a zero padding bit is appended if necessary to
+make 2 leftover bits, and an additional output pair is
+produced using the $Q,Q-1$ encoding if necessary or the
+$0,1$ encoding otherwise.
 */
 
+use bitstream::BitStream;
+
+#[rustfmt::ignore]
+static THREE_TABLE: [[i8; 2]; 8] = [
+    /*000*/     [-1, -1],
+    /*001*/     [-1,  0],
+    /*010*/     [-1,  1],
+    /*011*/     [0,  -1],
+    /*000*/     [0,   1],
+    /*001*/     [1,  -1],
+    /*010*/     [1,   0],
+    /*011*/     [1,   1],
+];
+
+#[rustfmt::ignore]
+static TWO_TABLE_HIGH: [[i8; 2]; 4] = [
+    /*00*/      [-1, -1],
+    /*01*/      [-1,  0],
+    /*10*/      [-1,  1],
+    /*11*/      [0,  -1],
+];
+
+#[rustfmt::ignore]
+static TWO_TABLE_LOW: [[i8; 2]; 4] = [
+    /*00*/      [1,  1],
+    /*01*/      [1,  0],
+    /*10*/      [1, -1],
+    /*11*/      [0,  1],
+];
+
+pub fn three_two(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
+    assert!(q >= 4);
+    let nframe = frame.len();
+    let mut result = Vec::with_capacity(nframe * 4);
+    let mut bs = BitStream::default();
+    let mut i = 0;
+
+    let bounds = |q0| {
+        let high = q0 >= q - 1;
+        let low = q0 <= 1;
+        (high, low)
+    };
+
+    let mut out = |q0: &mut usize, outputs: [i8; 2]| {
+        for out in outputs {
+            *q0 = (*q0 as isize + out as isize) as usize;
+            result.push(*q0);
+        }
+    };
+
+    loop {
+        let (high, low) = bounds(q0);
+        let nextract = if high || low {
+            2
+        } else {
+            3
+        };
+        if bs.len() < nextract {
+            if i >= nframe {
+                break;
+            }
+            bs.insert(frame[i], 8);
+            i += 1;
+        }
+        let bits = bs.extract(nextract).unwrap() as usize;
+        let outputs = if high {
+            TWO_TABLE_HIGH[bits]
+        } else if low {
+            TWO_TABLE_LOW[bits]
+        } else {
+            THREE_TABLE[bits]
+        };
+        out(&mut q0, outputs);
+    }
+    if !bs.is_empty() {
+        let mut bits = (bs.extract(1).unwrap() << 1) as usize;
+        if let Some(bit) = bs.extract(1) {
+            bits |= bit as usize;
+        }
+        assert!(bs.is_empty());
+        let (high, _) = bounds(q0);
+        let outputs = if high {
+            TWO_TABLE_HIGH[bits]
+        } else {
+            TWO_TABLE_LOW[bits]
+        };
+        out(&mut q0, outputs);
+    }
+    (q0, result)
+}

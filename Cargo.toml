@@ -12,6 +12,10 @@ edition = "2021"
 #default-features = false
 #features = ["std", "size-16384"]
 
+[dependencies.bitstream]
+version = "0.1.0"
+git = "https://github.com/BartMassey/bitstream"
+
 # https://github.com/victe/rust-latex-doc-minimal-example
 [package.metadata.docs.rs]
 rustdoc-args = [ "--html-in-header", "./src/docs-header.html" ]
