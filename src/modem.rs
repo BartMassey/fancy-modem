@@ -3,13 +3,14 @@ use microfft::inverse::ifft_512 as ifft;
 
 use core::f32::consts::PI;
 
-const NCHANNELS: usize = 64;
-const NFFT: usize = 512;
+pub const NCHANNELS: usize = 64;
+pub const NFFT: usize = 512;
 const NGUARD: usize = 2;
 const NSTART: usize = 21;
 
-const PHASES: [f32; 4] = [-PI, -PI / 2.0, 0.0, PI / 2.0];
-const QA: usize = 8;
+pub const QP: usize = 4;
+pub const PHASES: [f32; QP] = [-PI, -PI / 2.0, 0.0, PI / 2.0];
+pub const QA: usize = 8;
 
 pub fn modulate(qa: &[usize; NCHANNELS], qp: &[usize; NCHANNELS]) -> [f32; NFFT] {
     let mut buf = [Complex32::default(); NFFT];
