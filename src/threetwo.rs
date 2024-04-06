@@ -3,17 +3,19 @@ This codec converts between an ordinary byte stream and a
 byte stream in "3-2 code" suitable for use in a trellis-style (?)
 modem.
 
-Assume an output modulator that is time quantized and also
-value-quantized, with $Q$ distinct values. In this case,
-$\lfloor\log_2(Q)\rfloor$ bits of data could be encoded for
-each output timestep.
+Assume an output modulator that produces a given carrier
+frequency — a *channel* — for some time period — a *frame* —
+and is amplitude-quantized, with $Q_A$ distinct amplitude
+values. In this case, $\lfloor\log_2(Q_A)\rfloor$ bits of
+data could be encoded for each output timestep. 
 
-However, assume that big jumps in quantized output value are
-forbidden because modulation reasons. In particular, assume
-that at time $t$ the output value $y\[t\]$ must be one of
-three possible values: $y\[t-1\]-1$, $y\[t-1\]$, or $y\[t-1\]+1$.
-This allows encoding $\lfloor\log_2(3)\rfloor=1$ bits per
-output step, which is pretty inefficient.
+However, assume that big jumps in $Q_A$ are forbidden,
+because sudden large amplitude changes correspond to sudden
+deviations in carrier frequency.  To prevent this, at time
+$t$ the output value $y\[t\]$ must be one of three possible
+values: $y\[t-1\]-1$, $y\[t-1\]$, or $y\[t-1\]+1$.  This
+allows encoding $\lfloor\log_2(3)\rfloor=1$ bits per output
+step, which is pretty inefficient.
 
 To mitigate this inefficiency, it is reasonable to group the
 input bits, and generate the output bits for multiple
@@ -39,16 +41,16 @@ pairs include at least one input transition: this can be
 used for self-clocking.
 
 The astute reader will also note that important cases have
-been left out. When $y\[t\]=Q-1$ no upward transition is
+been left out. When $y\[t\]=Q_A-1$ no upward transition is
 available. When $y\[t\]=0$ no downward transition is
-available. Futher, when $y\[t\]=Q-2$ or $y\[t\]=1$ two "wrong"
+available. Futher, when $y\[t\]=Q_A-2$ or $y\[t\]=1$ two "wrong"
 transitions can lead out of bounds.
 
-Because the output value $y\[t\]$ will be known by the decoder
-at the start of the frame, these cases can all be handled
-with a different encoding. For simplicity, the upper and
-lower cases can be grouped together, at some loss of
-efficiency. Assuming $Q\ge 4$ this encoding works:
+Because the output value $y\[t\]$ will be known by the
+decoder at the start of the frame, these cases can be
+handled with different encodings. For simplicity, the upper
+and lower cases can be grouped together, at some loss of
+efficiency. Assuming $Q_A\ge 4$ this encoding works:
 
     y[0]  Input   Output
     Q,Q-1 00     -1,-1
@@ -73,6 +75,20 @@ this case, a zero padding bit is appended if necessary to
 make 2 leftover bits, and an additional output pair is
 produced using the $Q,Q-1$ encoding if necessary or the
 $0,1$ encoding otherwise.
+
+In addition to amplitude coding in the channel, phase
+encoding is also possible. A simple choice is four phases
+$Q_P$, namely $-\pi$, $-\over{\pi}{2}$, $0$,
+$\over{\pi}{2}$. Since phases "wrap around", the three-bit
+table can be used in all cases: there are no "illegal"
+transitions. Run-out encoding of leftover bits will be
+handled as in the amplitude case, for consistency.
+
+A *packet* is encoding by splitting it as evenly as possible
+into bytes and sending each fraction through an available
+channel.  At the start of each packet all channels' phases
+will be $0$ and all channels' amplitude will be maximal.
+
 */
 
 use bitstream::BitStream;
@@ -157,6 +173,49 @@ pub fn three_two(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
         assert!(bs.is_empty());
         let (high, _) = bounds(q0);
         let outputs = if high {
+            TWO_TABLE_HIGH[bits]
+        } else {
+            TWO_TABLE_LOW[bits]
+        };
+        out(&mut q0, outputs);
+    }
+    (q0, result)
+}
+
+pub fn three(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
+    assert!(q >= 4);
+    let nframe = frame.len();
+    let mut result = Vec::with_capacity(nframe * 4);
+    let mut bs = BitStream::default();
+    let mut i = 0;
+
+    let mut out = |q0: &mut usize, outputs: [i8; 2]| {
+        for out in outputs {
+            *q0 = (*q0 as isize + q as isize + out as isize) as usize % q;
+            result.push(*q0);
+        }
+    };
+
+    loop {
+        let nextract = 3;
+        if bs.len() < nextract {
+            if i >= nframe {
+                break;
+            }
+            bs.insert(frame[i], 8);
+            i += 1;
+        }
+        let bits = bs.extract(nextract).unwrap() as usize;
+        let outputs = THREE_TABLE[bits];
+        out(&mut q0, outputs);
+    }
+    if !bs.is_empty() {
+        let mut bits = (bs.extract(1).unwrap() << 1) as usize;
+        if let Some(bit) = bs.extract(1) {
+            bits |= bit as usize;
+        }
+        assert!(bs.is_empty());
+        let outputs = if q0 >= q - 1 {
             TWO_TABLE_HIGH[bits]
         } else {
             TWO_TABLE_LOW[bits]
