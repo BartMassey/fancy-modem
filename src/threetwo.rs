@@ -23,15 +23,17 @@ timesteps at once. Let's accept input bits three at a time,
 and generate output transitions two at a time.
 The following table can be used:
 
-    Input   Output
-    000     -1,-1
-    001     -1, 0
-    010     -1,+1
-    011      0,-1
-    000      0,+1
-    001     +1,-1
-    010     +1, 0
-    011     +1,+1
+```text
+Input   Output
+000     -1,-1
+001     -1, 0
+010     -1,+1
+011      0,-1
+000      0,+1
+001     +1,-1
+010     +1, 0
+011     +1,+1
+```
 
 The astute reader will note that one possible output pair
 has been left out of the mapping, namely `0, 0`. Thus, the
@@ -52,16 +54,18 @@ handled with different encodings. For simplicity, the upper
 and lower cases can be grouped together, at some loss of
 efficiency. Assuming $Q_A\ge 4$ this encoding works:
 
-    y[0]  Input   Output
-    Q,Q-1 00     -1,-1
-          01     -1, 0
-          10     -1,+1
-          11      0,-1
+```text
+y[0]  Input   Output
+Q,Q-1 00     -1,-1
+      01     -1, 0
+      10     -1,+1
+      11      0,-1
 
-    0,1   00     +1,+1
-          01     +1, 0
-          10     +1,-1
-          11      0,+1
+0,1   00     +1,+1
+      01     +1, 0
+      10     +1,-1
+      11      0,+1
+```
 
 The efficiency of these encodings is $4/9$. However, they
 have the interesting property that half the outputs push
@@ -93,16 +97,21 @@ will be $0$ and all channels' amplitude will be maximal.
 
 use bitstream::BitStream;
 
+#[derive(Debug, Clone, Copy)]
+pub enum ThreeTwoError {
+    DecodeError(usize),
+}
+
 #[rustfmt::ignore]
 static THREE_TABLE: [[i8; 2]; 8] = [
     /*000*/     [-1, -1],
     /*001*/     [-1,  0],
     /*010*/     [-1,  1],
     /*011*/     [0,  -1],
-    /*000*/     [0,   1],
-    /*001*/     [1,  -1],
-    /*010*/     [1,   0],
-    /*011*/     [1,   1],
+    /*100*/     [0,   1],
+    /*101*/     [1,  -1],
+    /*110*/     [1,   0],
+    /*111*/     [1,   1],
 ];
 
 #[rustfmt::ignore]
@@ -121,7 +130,7 @@ static TWO_TABLE_LOW: [[i8; 2]; 4] = [
     /*11*/      [0,  1],
 ];
 
-pub fn three_two(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
+pub fn encode_three_two(frame: &[u8], mut q0: usize, q: usize) -> Vec<usize> {
     assert!(q >= 4);
     let nframe = frame.len();
     let mut result = Vec::with_capacity(nframe * 4);
@@ -179,10 +188,10 @@ pub fn three_two(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
         };
         out(&mut q0, outputs);
     }
-    (q0, result)
+    result
 }
 
-pub fn three(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
+pub fn encode_three(frame: &[u8], mut q0: usize, q: usize) -> Vec<usize> {
     assert!(q >= 4);
     let nframe = frame.len();
     let mut result = Vec::with_capacity(nframe * 4);
@@ -222,5 +231,87 @@ pub fn three(frame: &[u8], mut q0: usize, q: usize) -> (usize, Vec<usize>) {
         };
         out(&mut q0, outputs);
     }
-    (q0, result)
+    result
+}
+
+static INV_THREE_TABLE: [Option<u8>; 16] = [
+    /*0000*/  None,
+    /*0001*/  Some(0b100),
+    /*0010*/  None,
+    /*0011*/  Some(0b011),
+    /*0100*/  Some(0b110),
+    /*0101*/  Some(0b111),
+    /*0110*/  None,
+    /*0111*/  Some(0b101),
+    /*1000*/  None,
+    /*1001*/  None,
+    /*1010*/  None,
+    /*1011*/  None,
+    /*1100*/  Some(0b001),
+    /*1101*/  Some(0b010),
+    /*1110*/  None,
+    /*1111*/  Some(0b000),
+];
+
+#[test]
+fn test_inv_three_table() {
+    let mut is_some = 0;
+    for (i, output) in INV_THREE_TABLE.into_iter().enumerate() {
+        if let Some(idx) = output {
+            let [d1, d2] = THREE_TABLE[idx as usize];
+            let b1 = decode_delta(d1 as isize).unwrap();
+            let b2 = decode_delta(d2 as isize).unwrap();
+            let expected_output = (b1 << 2) | b2;
+            assert!(
+                expected_output == i,
+                "mismatch: {:04b} {:04b}",
+                i, expected_output,
+            );
+            is_some += 1;
+        }
+    }
+    assert_eq!(8, is_some);
+}
+
+fn decode_delta(delta: isize) -> Option<usize> {
+    match delta {
+        -1 => Some(0b11),
+        0 => Some(0b00),
+        1 => Some(0b01),
+        _ => None,
+    }
+}
+
+pub fn decode_three(tr: &[usize], mut q0: usize) -> Result<Vec<u8>, ThreeTwoError> {
+    let ntr = tr.len();
+    let mut result = Vec::with_capacity(ntr);
+    let mut bs = BitStream::default();
+    let mut i = 0;
+    loop {
+        if i >= ntr - 2 {
+            break;
+        }
+        let input = &tr[i..=i + 1];
+        let mut idx = 0;
+        for &q in input {
+            let delta = q as isize - q0 as isize;
+            let bits = decode_delta(delta)
+                .ok_or(ThreeTwoError::DecodeError(i))?;
+            idx <<= 2;
+            idx |= bits;
+            q0 = q;
+            i += 1;
+        }
+        match INV_THREE_TABLE[idx] {
+            Some(bits) => {
+                bs.insert(bits, 3);
+                if bs.len() >= 8 {
+                    let byte = bs.extract(8).unwrap();
+                    result.push(byte);
+                }
+            }
+            None => return Err(ThreeTwoError::DecodeError(i)),
+        }
+    }
+    todo!()
 }
