@@ -13,15 +13,24 @@ fn hound_write(samples: &[f32]) {
     for _ in 0..1000 {
         for &s in samples {
             let amplitude = i16::MAX as f32;
-            writer.write_sample((s * amplitude) as i16).unwrap();
+            writer.write_sample((s.clamp(-1.0, 1.0) * amplitude) as i16).unwrap();
         }
     }
     writer.finalize().unwrap();
 }
 
 fn main() {
+    use core::f32::consts::PI;
+
+    let px = [0, 3, 2, 1, 3, 0, 2, 2, 0, 0, 1, 1, 3];
+    let npx = px.len();
     let qa: [usize; NCHANNELS] = [QA - 1; NCHANNELS];
-    let qp: [usize; NCHANNELS] = core::array::from_fn(|i| i % QP);
-    let samples = modulate(&qa, &qp);
+    let qp: [usize; NCHANNELS] = core::array::from_fn(|i| px[i % npx]);
+    let mut samples = modulate(&qa, &qp);
+    let nfft = samples.len();
+    for (i, s) in samples.iter_mut().enumerate() {
+        let sin = f32::sin(PI * (i as f32 + 0.5) / nfft as f32);
+        *s *= sin * sin;
+    }
     hound_write(&samples);
 }
