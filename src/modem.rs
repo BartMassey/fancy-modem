@@ -1,5 +1,7 @@
-use num_complex::Complex32;
-use microfft::inverse::ifft_512 as ifft;
+use microfft::{
+    Complex32,
+    inverse::ifft_512 as ifft,
+};
 
 use core::f32::consts::PI;
 
