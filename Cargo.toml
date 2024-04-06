@@ -3,14 +3,15 @@ name = "fancy-modem"
 version = "0.1.0"
 edition = "2021"
 
-#[dependencies]
+[dependencies]
+num-complex = "*"
 #hound = "3.5.1"
 #reed-solomon = "0.2.1"
 
-#[dependencies.microfft]
-#version = "0.5.1"
-#default-features = false
-#features = ["std", "size-16384"]
+[dependencies.microfft]
+version = "0.5.1"
+default-features = false
+features = ["std", "size-512"]
 
 [dependencies.bitstream]
 version = "0.1.0"
