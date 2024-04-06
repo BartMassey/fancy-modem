@@ -22,10 +22,9 @@ fn hound_write(samples: &[f32]) {
 fn main() {
     use core::f32::consts::PI;
 
-    let px = [0, 3, 2, 1, 3, 0, 2, 2, 0, 0, 1, 1, 3];
-    let npx = px.len();
-    let qa: [usize; NCHANNELS] = [QA - 1; NCHANNELS];
-    let qp: [usize; NCHANNELS] = core::array::from_fn(|i| px[i % npx]);
+    let px: [usize; 16] = [0, 3, 2, 1, 3, 0, 2, 2, 0, 0, 1, 1, 3, 1, 3, 2];
+    let qa: [usize; NCHANNELS] = core::array::from_fn(|i| 4 + px[(i + 5) % 13]);
+    let qp: [usize; NCHANNELS] = core::array::from_fn(|i| px[i % 13]);
     let mut samples = modulate(&qa, &qp);
     let nfft = samples.len();
     for (i, s) in samples.iter_mut().enumerate() {
