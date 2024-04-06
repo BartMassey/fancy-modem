@@ -307,11 +307,26 @@ pub fn decode_three(tr: &[usize], mut q0: usize) -> Result<Vec<u8>, ThreeTwoErro
                 bs.insert(bits, 3);
                 if bs.len() >= 8 {
                     let byte = bs.extract(8).unwrap();
-                    result.push(byte);
+                    result.push(byte as u8);
                 }
             }
             None => return Err(ThreeTwoError::DecodeError(i)),
         }
     }
-    todo!()
+    if let Some(b) = bs.extract(1) {
+        let fin = (b << 7) as u8;
+        result.push(fin);
+    }
+    Ok(result)
+}
+
+#[test]
+fn test_three_transcode() {
+    use fastrand::{seed, u8};
+
+    seed(7);
+    let packet: [u8; 32] = core::array::from_fn(|_| u8(..));
+    let encoded = encode_three(&packet, 2, 4);
+    let decoded = decode_three(&encoded, 2).unwrap();
+    assert_eq!(&packet, &*decoded);
 }
