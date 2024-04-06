@@ -3,9 +3,9 @@ use microfft::inverse::ifft_512 as ifft;
 
 use core::f32::consts::PI;
 
-pub const NCHANNELS: usize = 64;
+pub const NCHANNELS: usize = 16;
 pub const NFFT: usize = 512;
-const NGUARD: usize = 2;
+const NGUARD: usize = 4;
 const NSTART: usize = 21;
 
 pub const QP: usize = 4;
