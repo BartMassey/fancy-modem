@@ -234,6 +234,7 @@ pub fn encode_three(frame: &[u8], mut q0: usize, q: usize) -> Vec<usize> {
     result
 }
 
+#[rustfmt::ignore]
 static INV_THREE_TABLE: [Option<u8>; 16] = [
     /*0000*/  None,
     /*0001*/  Some(0b100),
@@ -251,6 +252,46 @@ static INV_THREE_TABLE: [Option<u8>; 16] = [
     /*1101*/  Some(0b010),
     /*1110*/  None,
     /*1111*/  Some(0b000),
+];
+
+#[rustfmt::ignore]
+static INV_TWO_TABLE_HIGH: [Option<u8>; 16] = [
+    /*0000*/  None,
+    /*0001*/  None,
+    /*0010*/  None,
+    /*0011*/  Some(0b11),
+    /*0100*/  None,
+    /*0101*/  None,
+    /*0110*/  None,
+    /*0111*/  None,
+    /*1000*/  None,
+    /*1001*/  None,
+    /*1010*/  None,
+    /*1011*/  None,
+    /*1100*/  Some(0b01),
+    /*1101*/  Some(0b10),
+    /*1110*/  None,
+    /*1111*/  Some(0b00),
+];
+
+#[rustfmt::ignore]
+static INV_TWO_TABLE_LOW: [Option<u8>; 16] = [
+    /*0000*/  None,
+    /*0001*/  Some(0b11),
+    /*0010*/  None,
+    /*0011*/  None,
+    /*0100*/  Some(0b01),
+    /*0101*/  Some(0b00),
+    /*0110*/  None,
+    /*0111*/  Some(0b10),
+    /*1000*/  None,
+    /*1001*/  None,
+    /*1010*/  None,
+    /*1011*/  None,
+    /*1100*/  None,
+    /*1101*/  None,
+    /*1110*/  None,
+    /*1111*/  None,
 ];
 
 #[test]
@@ -273,6 +314,32 @@ fn test_inv_three_table() {
     assert_eq!(8, is_some);
 }
 
+#[test]
+fn test_inv_two_tables() {
+    let tables = [
+        (&TWO_TABLE_HIGH, &INV_TWO_TABLE_HIGH),
+        (&TWO_TABLE_LOW, &INV_TWO_TABLE_LOW),
+    ];
+    for (fwd, inv) in tables {
+        let mut is_some = 0;
+        for (i, &output) in inv.into_iter().enumerate() {
+            if let Some(idx) = output {
+                let [d1, d2] = fwd[idx as usize];
+                let b1 = decode_delta(d1 as isize).unwrap();
+                let b2 = decode_delta(d2 as isize).unwrap();
+                let expected_output = (b1 << 2) | b2;
+                assert!(
+                    expected_output == i,
+                    "mismatch: {:04b} {:04b}",
+                    i, expected_output,
+                );
+                is_some += 1;
+            }
+        }
+        assert_eq!(4, is_some);
+    }
+}
+
 fn decode_delta(delta: isize) -> Option<usize> {
     match delta {
         -1 => Some(0b11),
@@ -282,7 +349,23 @@ fn decode_delta(delta: isize) -> Option<usize> {
     }
 }
 
-pub fn decode_three(tr: &[usize], mut q0: usize) -> Result<Vec<u8>, ThreeTwoError> {
+fn wrapped_difference(qx: usize, q0: usize, q: usize) -> isize {
+    // Calculation here is complicated by the
+    // possibility of wraparound: q-1→0 or 0→q-1.
+    //
+    // XXX This `if` statement is garbage and should
+    // be replaced by modulo arithmetic, but I'm not
+    // seeing it.
+    if q0 == q - 1 && qx == 0 {
+        1
+    } else if q0 == 0 && qx == q - 1 {
+        -1
+    } else {
+        qx as isize - q0 as isize
+    }
+}
+
+pub fn decode_three(tr: &[usize], mut q0: usize, q: usize) -> Result<Vec<u8>, ThreeTwoError> {
     let ntr = tr.len();
     let mut result = Vec::with_capacity(ntr);
     let mut bs = BitStream::default();
@@ -293,13 +376,13 @@ pub fn decode_three(tr: &[usize], mut q0: usize) -> Result<Vec<u8>, ThreeTwoErro
         }
         let input = &tr[i..=i + 1];
         let mut idx = 0;
-        for &q in input {
-            let delta = q as isize - q0 as isize;
+        for &qx in input {
+            let delta = wrapped_difference(qx, q0, q);
             let bits = decode_delta(delta)
                 .ok_or(ThreeTwoError::DecodeError(i))?;
             idx <<= 2;
             idx |= bits;
-            q0 = q;
+            q0 = qx;
             i += 1;
         }
         match INV_THREE_TABLE[idx] {
@@ -314,7 +397,7 @@ pub fn decode_three(tr: &[usize], mut q0: usize) -> Result<Vec<u8>, ThreeTwoErro
         }
     }
     if let Some(b) = bs.extract(1) {
-        let fin = (b << 7) as u8;
+        let fin = (b << 2) as u8;
         result.push(fin);
     }
     Ok(result)
@@ -327,6 +410,6 @@ fn test_three_transcode() {
     seed(7);
     let packet: [u8; 32] = core::array::from_fn(|_| u8(..));
     let encoded = encode_three(&packet, 2, 4);
-    let decoded = decode_three(&encoded, 2).unwrap();
+    let decoded = decode_three(&encoded, 2, 4).unwrap();
     assert_eq!(&packet, &*decoded);
 }
