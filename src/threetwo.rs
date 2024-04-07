@@ -295,32 +295,13 @@ static INV_TWO_TABLE_LOW: [Option<u8>; 16] = [
 ];
 
 #[test]
-fn test_inv_three_table() {
-    let mut is_some = 0;
-    for (i, output) in INV_THREE_TABLE.into_iter().enumerate() {
-        if let Some(idx) = output {
-            let [d1, d2] = THREE_TABLE[idx as usize];
-            let b1 = decode_delta(d1 as isize).unwrap();
-            let b2 = decode_delta(d2 as isize).unwrap();
-            let expected_output = (b1 << 2) | b2;
-            assert!(
-                expected_output == i,
-                "mismatch: {:04b} {:04b}",
-                i, expected_output,
-            );
-            is_some += 1;
-        }
-    }
-    assert_eq!(8, is_some);
-}
-
-#[test]
-fn test_inv_two_tables() {
+fn test_inv_tables() {
     let tables = [
-        (&TWO_TABLE_HIGH, &INV_TWO_TABLE_HIGH),
-        (&TWO_TABLE_LOW, &INV_TWO_TABLE_LOW),
+        (THREE_TABLE.as_ref(), &INV_THREE_TABLE, 8),
+        (TWO_TABLE_HIGH.as_ref(), &INV_TWO_TABLE_HIGH, 4),
+        (TWO_TABLE_LOW.as_ref(), &INV_TWO_TABLE_LOW, 4),
     ];
-    for (fwd, inv) in tables {
+    for (fwd, inv, active) in tables {
         let mut is_some = 0;
         for (i, &output) in inv.into_iter().enumerate() {
             if let Some(idx) = output {
@@ -336,7 +317,7 @@ fn test_inv_two_tables() {
                 is_some += 1;
             }
         }
-        assert_eq!(4, is_some);
+        assert_eq!(active, is_some);
     }
 }
 
