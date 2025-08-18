@@ -100,6 +100,7 @@ use bitstream::BitStream;
 #[derive(Debug, Clone, Copy)]
 pub enum ThreeTwoError {
     DecodeError(usize),
+    DecodeTermination,
 }
 
 #[rustfmt::ignore]
@@ -377,9 +378,14 @@ pub fn decode_three(tr: &[usize], mut q0: usize, q: usize) -> Result<Vec<u8>, Th
             None => return Err(ThreeTwoError::DecodeError(i)),
         }
     }
-    if let Some(b) = bs.extract(1) {
-        let fin = (b << 2) as u8;
-        result.push(fin);
+    while bs.len() >= 8 {
+        let byte = bs.extract(8).unwrap();
+        result.push(byte as u8);
+    }
+    if !bs.is_empty() {
+        if bs.len() == 1 {
+            return Err(ThreeTwoError::DecodeTermination);
+        }
     }
     Ok(result)
 }
